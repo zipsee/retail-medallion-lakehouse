@@ -31,7 +31,7 @@ Sep 2026, Databricks, PySpark, Delta Lake) used this same shape:
 | This repo | That lakehouse |
 | --- | --- |
 | Bronze: raw retail feeds, append-only Delta | Bronze: raw retail feeds landed by Auto Loader, nothing cleaned |
-| Bronze `resolve_schema_drift`, per-table policy | Schema drift handled per feed — evolve, rescue or fail, decided up front, not discovered in production |
+| Bronze `resolve_schema_drift`, per-table policy | Schema drift handled per feed — evolve, rescue or fail decided up front, not discovered in production |
 | Silver (next): cleaned, typed, deduped | Silver: cleaned and conformed, one row per business entity |
 | Gold (next): business aggregates | Gold: reporting-ready aggregates for dashboards |
 
@@ -59,13 +59,16 @@ build Auto Loader options and resolve drift without importing PySpark, so
 they are unit-tested here without a cluster. The Spark code that consumes
 them lands with the Bronze loader.
 
+**The loader drains and stops.** Each Bronze stream runs with `trigger(availableNow=True)`,so a scheduled run behaves like a batch load while staying incremental through Auto Loader checkpoints. A `fail`-policy table is checked before its stream starts — the loader peeks at the landing zone's columns and refuses to start if any are unseen, so no row is written before the failure.
 ## Layout
 
 ```
 src/lakehouse/
     bronze.py     # Bronze table config, Auto Loader options, drift policy
+    loader.py     # Bronze loader: Auto Loader stream, ingestion metadata
 tests/
     test_bronze.py
+    test_loader.py
 ```
 
 ## How to run
@@ -78,6 +81,6 @@ pytest -q
 
 ## Roadmap
 
-- Day 4 (today): Bronze config — Auto Loader options, schema-drift policy.
-- Next: the Bronze loader itself (Spark Structured Streaming + Auto Loader),
-  then Silver cleaning and Gold aggregates, then data-quality checks.
+- Day 4 (30 Dec): Bronze config — Auto Loader options, schema-drift policy.
+- Day 5 (today): Bronze loader — Auto Loader stream per table, ingestion metadata (`_ingest_ts`, `_source_file`), fail-fast drift check before a stream starts, duplicate name/path/checkpoint validation.
+- Next: Silver cleaning, then Gold aggregates, then data-quality checks.
