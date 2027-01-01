@@ -32,7 +32,7 @@ Sep 2026, Databricks, PySpark, Delta Lake) used this same shape:
 | --- | --- |
 | Bronze: raw retail feeds, append-only Delta | Bronze: raw retail feeds landed by Auto Loader, nothing cleaned |
 | Bronze `resolve_schema_drift`, per-table policy | Schema drift handled per feed — evolve, rescue or fail decided up front, not discovered in production |
-| Silver (next): cleaned, typed, deduped | Silver: cleaned and conformed, one row per business entity |
+| Silver: cleaned, typed, deduped | Silver: cleaned and conformed, one row per business entity |
 | Gold (next): business aggregates | Gold: reporting-ready aggregates for dashboards |
 
 The stack, the layering and the drift handling are the same. The data, the
@@ -59,6 +59,8 @@ build Auto Loader options and resolve drift without importing PySpark, so
 they are unit-tested here without a cluster. The Spark code that consumes
 them lands with the Bronze loader.
 
+**Silver cleans, never deletes.** Silver reads Bronze, never the source. Column names are standardised, rows missing a required key are dropped, and duplicates on the dedupe keys are removed — one row per business entity. Nothing is imputed: a row that cannot be trusted is excluded, and the counts of what was dropped belong to the data-quality checks that land later. Bronze keeps the evidence, so anything Silver drops can be replayed.
+
 **The loader drains and stops.** Each Bronze stream runs with `trigger(availableNow=True)`,so a scheduled run behaves like a batch load while staying incremental through Auto Loader checkpoints. A `fail`-policy table is checked before its stream starts — the loader peeks at the landing zone's columns and refuses to start if any are unseen, so no row is written before the failure.
 ## Layout
 
@@ -66,9 +68,11 @@ them lands with the Bronze loader.
 src/lakehouse/
     bronze.py     # Bronze table config, Auto Loader options, drift policy
     loader.py     # Bronze loader: Auto Loader stream, ingestion metadata
+    silver.py     # Silver cleaning: standardise, drop null keys, dedupe
 tests/
     test_bronze.py
     test_loader.py
+    test_silver.py
 ```
 
 ## How to run
@@ -82,5 +86,6 @@ pytest -q
 ## Roadmap
 
 - Day 4 (30 Dec): Bronze config — Auto Loader options, schema-drift policy.
-- Day 5 (today): Bronze loader — Auto Loader stream per table, ingestion metadata (`_ingest_ts`, `_source_file`), fail-fast drift check before a stream starts, duplicate name/path/checkpoint validation.
-- Next: Silver cleaning, then Gold aggregates, then data-quality checks.
+- Day 5 (31 Dec): Bronze loader — Auto Loader stream per table, ingestion metadata (`_ingest_ts`, `_source_file`), fail-fast drift check before a stream starts, duplicate name/path/checkpoint validation.
+- Day 6 (today): Silver cleaning — column standardisation, required-key null drops, dedupe on business keys, `_silver_ts` stamp; pure-Python helpers tested without a cluster, Spark apply covered by CI.
+- Next: Gold aggregates, then data-quality checks.
